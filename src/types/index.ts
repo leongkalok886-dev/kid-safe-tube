@@ -51,6 +51,7 @@ export interface AppSettings {
   filterShorts: boolean;
   minDurationSeconds: number;
   hideTitlesForKid: boolean;
+  autoFullscreen: boolean;
   parentLock: ParentLockConfig;
 }
 

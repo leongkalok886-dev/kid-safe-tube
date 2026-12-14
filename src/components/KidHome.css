@@ -78,7 +78,8 @@
   font-weight: 700;
 }
 
-.parent-gate-btn {
+.parent-gate-btn,
+.home-fullscreen-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -94,13 +95,30 @@
   transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s var(--ease-spring);
 }
 
-.parent-gate-btn:hover {
+.parent-gate-btn:hover,
+.home-fullscreen-btn:hover {
   background: var(--surface-card);
   color: var(--text-primary);
 }
 
-.parent-gate-btn:active {
+.parent-gate-btn:active,
+.home-fullscreen-btn:active {
   transform: scale(0.96);
+}
+
+.home-fullscreen-btn.is-active {
+  background: hsl(194, 72%, 93%);
+  color: var(--accent-sky-dark);
+  border-color: hsl(194, 60%, 78%);
+}
+
+@media (max-width: 430px) {
+  .home-fullscreen-btn {
+    padding: 8px 11px;
+  }
+  .home-fullscreen-label {
+    display: none;
+  }
 }
 
 /* Source Switcher Strip */

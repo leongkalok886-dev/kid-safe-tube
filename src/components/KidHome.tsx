@@ -1,4 +1,4 @@
-import { AlertCircle, Lock, Play, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertCircle, Lock, Maximize, Minimize, Play, RefreshCw, Sparkles } from 'lucide-react';
 import type { ContentSource, VideoItem } from '../types';
 import { assetUrl } from '../utils/assetUrl';
 import { formatDuration } from '../utils/youtubeParser';
@@ -16,6 +16,10 @@ interface KidHomeProps {
   isDemoMode: boolean;
   isSyncing: boolean;
   syncError: string | null;
+  isFullscreen: boolean;
+  isNativeFullscreenPwa: boolean;
+  canUseFullscreenApi: boolean;
+  onToggleFullscreen: () => void;
 }
 
 export function KidHome({
@@ -30,6 +34,10 @@ export function KidHome({
   isDemoMode,
   isSyncing,
   syncError,
+  isFullscreen,
+  isNativeFullscreenPwa,
+  canUseFullscreenApi,
+  onToggleFullscreen,
 }: KidHomeProps) {
   const displayedVideos =
     selectedSourceId === 'all'
@@ -61,6 +69,21 @@ export function KidHome({
               <RefreshCw size={15} className="spin-icon" />
               <span>更新中</span>
             </span>
+          )}
+          {!isNativeFullscreenPwa && canUseFullscreenApi && (
+            <button
+              id="btn-home-fullscreen"
+              type="button"
+              className={`home-fullscreen-btn ${isFullscreen ? 'is-active' : ''}`}
+              onClick={onToggleFullscreen}
+              aria-label={isFullscreen ? '退出全螢幕' : '全螢幕模式'}
+              title={isFullscreen ? '退出全螢幕' : '切換全螢幕'}
+            >
+              {isFullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
+              <span className="home-fullscreen-label">
+                {isFullscreen ? '退出全螢幕' : '全螢幕'}
+              </span>
+            </button>
           )}
           <button
             id="btn-open-parent-gate"

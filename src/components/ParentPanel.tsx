@@ -841,6 +841,30 @@ export function ParentPanel({
 
               <div className="setting-row">
                 <div>
+                  <div className="setting-label">全應用程式自動全螢幕模式</div>
+                  <p className="setting-hint">
+                    開啟後，小朋友喺主頁同播片期間都會自動隱藏系統上下狀態列，睇完返主頁亦唔會退出全螢幕
+                  </p>
+                </div>
+                <button
+                  id="toggle-auto-fullscreen"
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.autoFullscreen}
+                  className={`toggle-switch ${settings.autoFullscreen ? 'is-on' : ''}`}
+                  onClick={() =>
+                    onUpdateSettings((prev) => ({
+                      ...prev,
+                      autoFullscreen: !prev.autoFullscreen,
+                    }))
+                  }
+                >
+                  <span className="toggle-knob" />
+                </button>
+              </div>
+
+              <div className="setting-row">
+                <div>
                   <div className="setting-label">顯示內置「試玩兒歌片單」</div>
                   <p className="setting-hint">當你加好自己頻道之後，可以熄咗試玩片單</p>
                 </div>
@@ -1051,7 +1075,7 @@ export function ParentPanel({
                   撳右上角 <strong>⋮ 選單 → 加到主畫面（Add to Home screen）／ 安裝應用程式</strong>。
                 </li>
                 <li>
-                  以後從桌面撳小熊圖示打開，就會係無網址列、似足原生 APP 嘅全螢幕介面！
+                  以後從桌面撳小熊圖示打開，就會係隱藏上下狀態列嘅全螢幕獨立 APP！（如果你之前已裝過舊版圖示，建議先長按刪除舊捷徑，再重新用 Chrome 安裝一次，等 Android 套用原生全螢幕設定；如只匯出設定檔 JSON 再匯入即可保留片單。）
                 </li>
               </ol>
             </section>

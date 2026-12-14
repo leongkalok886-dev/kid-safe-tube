@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_SETTINGS,
   exportSettingsJson,
@@ -13,6 +13,7 @@ import {
   parseIsoDuration,
   parseYouTubeInput,
 } from '../youtubeParser';
+import { disableYouTubeCaptions, type YTPlayerInstance } from '../ytIframeApi';
 
 describe('parseYouTubeInput', () => {
   it('parses channel @handle URLs and raw handles', () => {
@@ -243,5 +244,63 @@ describe('settings export and import', () => {
     expect(() =>
       parseImportedSettings(JSON.stringify({ schemaVersion: 99, sources: [] }))
     ).toThrow();
+  });
+
+  it('defaults autoFullscreen to true and stays backward-compatible on older backups', () => {
+    expect(DEFAULT_SETTINGS.autoFullscreen).toBe(true);
+    const legacyBackup = JSON.stringify({
+      schemaVersion: 1,
+      appName: '乖乖睇',
+      sources: [],
+      blockedVideoIds: [],
+    });
+    const imported = parseImportedSettings(legacyBackup);
+    expect(imported.autoFullscreen).toBe(true);
+  });
+});
+
+describe('disableYouTubeCaptions', () => {
+  it('clears caption track and unloads both captions and cc modules safely', () => {
+    const setOption = vi.fn();
+    const unloadModule = vi.fn();
+    const mockPlayer = {
+      playVideo: vi.fn(),
+      pauseVideo: vi.fn(),
+      seekTo: vi.fn(),
+      getCurrentTime: vi.fn(),
+      getDuration: vi.fn(),
+      getPlayerState: vi.fn(),
+      destroy: vi.fn(),
+      setOption,
+      unloadModule,
+    } as unknown as YTPlayerInstance;
+
+    disableYouTubeCaptions(mockPlayer);
+
+    expect(setOption).toHaveBeenCalledWith('captions', 'track', {});
+    expect(setOption).toHaveBeenCalledWith('cc', 'track', {});
+    expect(unloadModule).toHaveBeenCalledWith('captions');
+    expect(unloadModule).toHaveBeenCalledWith('cc');
+  });
+
+  it('handles null player and throwing YT API methods without crashing', () => {
+    expect(() => disableYouTubeCaptions(null)).not.toThrow();
+    const throwingPlayer = {
+      playVideo: vi.fn(),
+      pauseVideo: vi.fn(),
+      seekTo: vi.fn(),
+      getCurrentTime: vi.fn(),
+      getDuration: vi.fn(),
+      getPlayerState: vi.fn(),
+      destroy: vi.fn(),
+      setOption: () => {
+        throw new Error('module not ready');
+      },
+      unloadModule: () => {
+        throw new Error('cannot unload');
+      },
+    } as unknown as YTPlayerInstance;
+
+    expect(() => disableYouTubeCaptions(throwingPlayer)).not.toThrow();
   });
 });

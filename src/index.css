@@ -63,6 +63,18 @@ body {
   overscroll-behavior-y: contain;
 }
 
+:fullscreen,
+::backdrop {
+  background-color: var(--bg-cream);
+}
+
+html:fullscreen {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  background-color: var(--bg-cream);
+}
+
 button,
 input,
 select,

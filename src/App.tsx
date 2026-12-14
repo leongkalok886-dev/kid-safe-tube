@@ -4,6 +4,7 @@ import { KidPlayer } from './components/KidPlayer';
 import { ParentGate } from './components/ParentGate';
 import { ParentPanel } from './components/ParentPanel';
 import { DEMO_SOURCES, DEMO_VIDEOS_BY_SOURCE } from './data/demoData';
+import { useAppFullscreen } from './hooks/useAppFullscreen';
 import {
   loadSettings,
   loadSyncCache,
@@ -25,6 +26,15 @@ export function App() {
   const [showParentPanel, setShowParentPanel] = useState<boolean>(false);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+
+  const {
+    isFullscreen,
+    isNativeFullscreenPwa,
+    canUseFullscreenApi,
+    toggleFullscreen,
+  } = useAppFullscreen({
+    autoEnable: settings.autoFullscreen && !showParentPanel,
+  });
 
   const settingsRef = useRef(settings);
 
@@ -222,6 +232,10 @@ export function App() {
           isDemoMode={isDemoVisible}
           isSyncing={isSyncing}
           syncError={syncError}
+          isFullscreen={isFullscreen}
+          isNativeFullscreenPwa={isNativeFullscreenPwa}
+          canUseFullscreenApi={canUseFullscreenApi}
+          onToggleFullscreen={toggleFullscreen}
         />
       )}
 
@@ -241,6 +255,10 @@ export function App() {
           key={activeVideo.videoId}
           video={activeVideo}
           onClose={() => setActiveVideo(null)}
+          isFullscreen={isFullscreen}
+          isNativeFullscreenPwa={isNativeFullscreenPwa}
+          canUseFullscreenApi={canUseFullscreenApi}
+          onToggleFullscreen={toggleFullscreen}
         />
       )}
     </>

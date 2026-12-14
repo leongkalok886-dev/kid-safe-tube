@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   filterShorts: true,
   minDurationSeconds: 61,
   hideTitlesForKid: false,
+  autoFullscreen: true,
   parentLock: {
     mode: 'math',
     pin: '1234',
@@ -171,6 +172,7 @@ function normalizeSettings(raw: Partial<AppSettings>): AppSettings {
         ? raw.minDurationSeconds
         : 61,
     hideTitlesForKid: typeof raw.hideTitlesForKid === 'boolean' ? raw.hideTitlesForKid : false,
+    autoFullscreen: typeof raw.autoFullscreen === 'boolean' ? raw.autoFullscreen : true,
     parentLock: {
       mode: lockMode,
       pin: lockPin,

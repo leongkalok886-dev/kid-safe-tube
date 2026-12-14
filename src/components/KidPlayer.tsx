@@ -14,6 +14,7 @@ import {
 import type { VideoItem } from '../types';
 import { formatDuration } from '../utils/youtubeParser';
 import {
+  disableYouTubeCaptions,
   loadYouTubeIframeApi,
   YTPlayerState,
   type YTPlayerInstance,
@@ -23,6 +24,10 @@ import './KidPlayer.css';
 interface KidPlayerProps {
   video: VideoItem;
   onClose: () => void;
+  isFullscreen: boolean;
+  isNativeFullscreenPwa: boolean;
+  canUseFullscreenApi: boolean;
+  onToggleFullscreen: () => void;
 }
 
 type PlayerUiMode = 'loading' | 'needsTap' | 'playing' | 'paused' | 'ended' | 'error';
@@ -31,8 +36,14 @@ const HOLD_UNLOCK_MS = 3000;
 const RING_RADIUS = 16;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-export function KidPlayer({ video, onClose }: KidPlayerProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+export function KidPlayer({
+  video,
+  onClose,
+  isFullscreen,
+  isNativeFullscreenPwa,
+  canUseFullscreenApi,
+  onToggleFullscreen,
+}: KidPlayerProps) {
   const iframeHostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
 
@@ -42,12 +53,12 @@ export function KidPlayer({ video, onClose }: KidPlayerProps) {
   const [isTouchLocked, setIsTouchLocked] = useState<boolean>(false);
   const [showLockHint, setShowLockHint] = useState<boolean>(false);
   const [unlockProgress, setUnlockProgress] = useState<number>(0);
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(video.durationSeconds);
 
   const hudTimerRef = useRef<number | null>(null);
   const lockHintTimerRef = useRef<number | null>(null);
+  const captionTimersRef = useRef<number[]>([]);
   const holdRafRef = useRef<number | null>(null);
   const holdStartRef = useRef<number>(0);
   const isTouchLockedRef = useRef<boolean>(false);
@@ -60,6 +71,24 @@ export function KidPlayer({ video, onClose }: KidPlayerProps) {
   useEffect(() => {
     uiModeRef.current = uiMode;
   }, [uiMode]);
+
+  const clearCaptionTimers = useCallback(() => {
+    for (const tid of captionTimersRef.current) {
+      window.clearTimeout(tid);
+    }
+    captionTimersRef.current = [];
+  }, []);
+
+  const scheduleCaptionSweep = useCallback(
+    (player: YTPlayerInstance | null) => {
+      clearCaptionTimers();
+      disableYouTubeCaptions(player);
+      const t1 = window.setTimeout(() => disableYouTubeCaptions(player), 400);
+      const t2 = window.setTimeout(() => disableYouTubeCaptions(player), 1500);
+      captionTimersRef.current.push(t1, t2);
+    },
+    [clearCaptionTimers]
+  );
 
   const showHudBriefly = useCallback(() => {
     setShowHud(true);
@@ -109,18 +138,10 @@ export function KidPlayer({ video, onClose }: KidPlayerProps) {
       window.removeEventListener('popstate', handlePopState);
       if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
       if (lockHintTimerRef.current !== null) window.clearTimeout(lockHintTimerRef.current);
+      clearCaptionTimers();
       if (holdRafRef.current !== null) window.cancelAnimationFrame(holdRafRef.current);
     };
-  }, [onClose, showLockHintBriefly]);
-
-  // Track Fullscreen API state
-  useEffect(() => {
-    const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
-    };
-    document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
+  }, [onClose, showLockHintBriefly, clearCaptionTimers]);
 
   // Initialize YouTube IFrame Player
   useEffect(() => {
@@ -151,6 +172,7 @@ export function KidPlayer({ video, onClose }: KidPlayerProps) {
             fs: 0,
             disablekb: 1,
             iv_load_policy: 3,
+            cc_load_policy: 0,
             modestbranding: 1,
             playsinline: 1,
             origin: window.location.origin,
@@ -158,6 +180,7 @@ export function KidPlayer({ video, onClose }: KidPlayerProps) {
           events: {
             onReady: (event) => {
               if (cancelled) return;
+              disableYouTubeCaptions(event.target);
               try {
                 event.target.playVideo();
               } catch {
@@ -170,11 +193,18 @@ export function KidPlayer({ video, onClose }: KidPlayerProps) {
                 }
               }, 2200);
             },
+            onApiChange: (event) => {
+              if (cancelled) return;
+              disableYouTubeCaptions(event.target);
+            },
             onStateChange: (event) => {
               if (cancelled) return;
               const state = event.data;
-              if (state === YTPlayerState.PLAYING) {
+              if (state === YTPlayerState.BUFFERING) {
+                disableYouTubeCaptions(event.target);
+              } else if (state === YTPlayerState.PLAYING) {
                 setUiMode('playing');
+                scheduleCaptionSweep(event.target);
                 try {
                   const total = event.target.getDuration();
                   if (Number.isFinite(total) && total > 0) {
@@ -234,6 +264,7 @@ export function KidPlayer({ video, onClose }: KidPlayerProps) {
       cancelled = true;
       if (autoplayCheckTimer !== null) window.clearTimeout(autoplayCheckTimer);
       if (progressTimer !== null) window.clearInterval(progressTimer);
+      clearCaptionTimers();
       if (playerRef.current) {
         try {
           playerRef.current.destroy();
@@ -244,12 +275,10 @@ export function KidPlayer({ video, onClose }: KidPlayerProps) {
       }
       hostEl.innerHTML = '';
     };
-  }, [video.videoId, triggerEndedState]);
+  }, [video.videoId, triggerEndedState, clearCaptionTimers, scheduleCaptionSweep]);
 
   const handleExitPlayer = useCallback(() => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => undefined);
-    }
+    // Keep app-wide fullscreen active when returning to KidHome
     onClose();
   }, [onClose]);
 
@@ -269,6 +298,7 @@ export function KidPlayer({ video, onClose }: KidPlayerProps) {
 
   const handlePlay = () => {
     try {
+      disableYouTubeCaptions(playerRef.current);
       playerRef.current?.playVideo();
       setUiMode('playing');
       showHudBriefly();
@@ -289,6 +319,7 @@ export function KidPlayer({ video, onClose }: KidPlayerProps) {
 
   const handleReplay = () => {
     try {
+      disableYouTubeCaptions(playerRef.current);
       playerRef.current?.seekTo(0, true);
       playerRef.current?.playVideo();
       setCurrentTime(0);
@@ -305,18 +336,8 @@ export function KidPlayer({ video, onClose }: KidPlayerProps) {
     showLockHintBriefly();
   };
 
-  const handleToggleFullscreen = async () => {
-    const el = containerRef.current;
-    if (!el) return;
-    try {
-      if (!document.fullscreenElement) {
-        await el.requestFullscreen();
-      } else {
-        await document.exitFullscreen();
-      }
-    } catch {
-      // Some mobile browsers disallow programmatic fullscreen; safely ignore
-    }
+  const handleToggleFullscreen = () => {
+    onToggleFullscreen();
     showHudBriefly();
   };
 
@@ -358,7 +379,6 @@ export function KidPlayer({ video, onClose }: KidPlayerProps) {
 
   return (
     <div
-      ref={containerRef}
       className="kid-player-overlay"
       role="dialog"
       aria-modal="true"
@@ -402,15 +422,17 @@ export function KidPlayer({ video, onClose }: KidPlayerProps) {
                   <span>鎖住畫面</span>
                 </button>
 
-                <button
-                  id="btn-toggle-fullscreen"
-                  type="button"
-                  className="hud-pill-btn hud-interactive"
-                  onClick={handleToggleFullscreen}
-                  aria-label={isFullscreen ? '退出全螢幕' : '全螢幕播放'}
-                >
-                  {isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
-                </button>
+                {!isNativeFullscreenPwa && canUseFullscreenApi && (
+                  <button
+                    id="btn-toggle-fullscreen"
+                    type="button"
+                    className="hud-pill-btn hud-interactive"
+                    onClick={handleToggleFullscreen}
+                    aria-label={isFullscreen ? '退出全螢幕' : '全螢幕播放'}
+                  >
+                    {isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
+                  </button>
+                )}
               </div>
             </div>
 

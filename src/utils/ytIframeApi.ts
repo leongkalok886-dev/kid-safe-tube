@@ -16,6 +16,9 @@ export interface YTPlayerInstance {
   getCurrentTime: () => number;
   getDuration: () => number;
   getPlayerState: () => number;
+  getOptions?: (module?: string) => unknown;
+  setOption?: (module: string, option: string, value: unknown) => void;
+  unloadModule?: (module: string) => void;
   destroy: () => void;
 }
 
@@ -28,12 +31,29 @@ export interface YTPlayerOptions {
   events?: {
     onReady?: (event: { target: YTPlayerInstance }) => void;
     onStateChange?: (event: { target: YTPlayerInstance; data: number }) => void;
+    onApiChange?: (event: { target: YTPlayerInstance }) => void;
     onError?: (event: { target: YTPlayerInstance; data: number }) => void;
   };
 }
 
 export interface YTNamespace {
   Player: new (element: HTMLElement | string, options: YTPlayerOptions) => YTPlayerInstance;
+}
+
+export function disableYouTubeCaptions(player: YTPlayerInstance | null): void {
+  if (!player) return;
+  for (const mod of ['captions', 'cc'] as const) {
+    try {
+      player.setOption?.(mod, 'track', {});
+    } catch {
+      // Captions module may not be initialized yet
+    }
+    try {
+      player.unloadModule?.(mod);
+    } catch {
+      // Ignore if captions module cannot be unloaded
+    }
+  }
 }
 
 declare global {

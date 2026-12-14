@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_SETTINGS,
+  exportSettingsJson,
+  parseImportedSettings,
+} from '../../services/storage';
+import type { AppSettings, VideoItem } from '../../types';
+import { generateMathChallenge } from '../mathLock';
+import {
+  filterVisibleVideos,
+  formatDuration,
+  isLikelyShortVideo,
+  parseIsoDuration,
+  parseYouTubeInput,
+} from '../youtubeParser';
+
+describe('parseYouTubeInput', () => {
+  it('parses channel @handle URLs and raw handles', () => {
+    expect(parseYouTubeInput('https://www.youtube.com/@SuperSimpleSongs')).toEqual({
+      kind: 'handle',
+      value: '@SuperSimpleSongs',
+    });
+    expect(parseYouTubeInput('youtube.com/@SuperSimpleSongs/videos?si=abc')).toEqual({
+      kind: 'handle',
+      value: '@SuperSimpleSongs',
+    });
+    expect(parseYouTubeInput('@MissKaFoo')).toEqual({
+      kind: 'handle',
+      value: '@MissKaFoo',
+    });
+  });
+
+  it('parses playlist URLs and raw playlist IDs', () => {
+    expect(
+      parseYouTubeInput('https://www.youtube.com/playlist?list=PL1234567890ABCDEF')
+    ).toEqual({
+      kind: 'playlist',
+      value: 'PL1234567890ABCDEF',
+    });
+    expect(
+      parseYouTubeInput('https://www.youtube.com/watch?v=wk4KHNJjpjQ&list=PLabcdef123456')
+    ).toEqual({
+      kind: 'playlist',
+      value: 'PLabcdef123456',
+    });
+    expect(parseYouTubeInput('PLabcdef123456789')).toEqual({
+      kind: 'playlist',
+      value: 'PLabcdef123456789',
+    });
+  });
+
+  it('parses channel IDs, legacy usernames, custom names, and single videos', () => {
+    expect(
+      parseYouTubeInput('https://www.youtube.com/channel/UCUCLqQ9kM3h9h4fP1zA11AA')
+    ).toEqual({
+      kind: 'channelId',
+      value: 'UCUCLqQ9kM3h9h4fP1zA11AA',
+    });
+    expect(parseYouTubeInput('https://www.youtube.com/user/supersimplesongs')).toEqual({
+      kind: 'username',
+      value: 'supersimplesongs',
+    });
+    expect(parseYouTubeInput('https://www.youtube.com/c/MyKidsChannel')).toEqual({
+      kind: 'customName',
+      value: 'MyKidsChannel',
+    });
+    expect(parseYouTubeInput('https://www.youtube.com/watch?v=wk4KHNJjpjQ')).toEqual({
+      kind: 'videoId',
+      value: 'wk4KHNJjpjQ',
+    });
+    expect(parseYouTubeInput('https://youtu.be/9UasekNr8KI?si=test')).toEqual({
+      kind: 'videoId',
+      value: '9UasekNr8KI',
+    });
+    expect(parseYouTubeInput('https://www.youtube.com/shorts/5oYKonYBujg')).toEqual({
+      kind: 'videoId',
+      value: '5oYKonYBujg',
+    });
+  });
+
+  it('rejects empty or non-YouTube inputs', () => {
+    expect(parseYouTubeInput('')).toEqual({ kind: 'invalid' });
+    expect(parseYouTubeInput('https://example.com/watch?v=wk4KHNJjpjQ')).toEqual({
+      kind: 'invalid',
+    });
+    expect(parseYouTubeInput('just some random text')).toEqual({ kind: 'invalid' });
+  });
+});
+
+describe('ISO duration and Short detection', () => {
+  it('parses ISO 8601 durations accurately', () => {
+    expect(parseIsoDuration('PT3M5S')).toBe(185);
+    expect(parseIsoDuration('PT1H2M9S')).toBe(3729);
+    expect(parseIsoDuration('PT45S')).toBe(45);
+    expect(parseIsoDuration('P0D')).toBe(0);
+    expect(parseIsoDuration('invalid')).toBe(0);
+  });
+
+  it('formats seconds into readable mm:ss or h:mm:ss', () => {
+    expect(formatDuration(0)).toBe('0:00');
+    expect(formatDuration(185)).toBe('3:05');
+    expect(formatDuration(3729)).toBe('1:02:09');
+  });
+
+  it('detects likely YouTube Shorts by duration or #shorts tag', () => {
+    expect(
+      isLikelyShortVideo({ durationSeconds: 45, title: 'Cute Cat' })
+    ).toBe(true);
+    expect(
+      isLikelyShortVideo({ durationSeconds: 61, title: 'Quick Song' })
+    ).toBe(true);
+    expect(
+      isLikelyShortVideo({ durationSeconds: 180, title: 'ABC Song #Shorts' })
+    ).toBe(true);
+    expect(
+      isLikelyShortVideo({
+        durationSeconds: 150,
+        title: 'Twinkle Star',
+        description: 'Fun #short video',
+      })
+    ).toBe(true);
+    expect(
+      isLikelyShortVideo({ durationSeconds: 150, title: 'Twinkle Star Full Song' })
+    ).toBe(false);
+  });
+
+  it('filters unembeddable, blocked, and short videos properly', () => {
+    const sample: VideoItem[] = [
+      {
+        videoId: 'good1',
+        sourceId: 's1',
+        title: 'Good Long Song',
+        channelTitle: 'Kids',
+        thumbnailUrl: '',
+        durationSeconds: 150,
+        publishedAt: '',
+        embeddable: true,
+        isLikelyShort: false,
+      },
+      {
+        videoId: 'short1',
+        sourceId: 's1',
+        title: 'Short Clip',
+        channelTitle: 'Kids',
+        thumbnailUrl: '',
+        durationSeconds: 30,
+        publishedAt: '',
+        embeddable: true,
+        isLikelyShort: true,
+      },
+      {
+        videoId: 'blocked1',
+        sourceId: 's1',
+        title: 'Parent Blocked',
+        channelTitle: 'Kids',
+        thumbnailUrl: '',
+        durationSeconds: 180,
+        publishedAt: '',
+        embeddable: true,
+        isLikelyShort: false,
+      },
+      {
+        videoId: 'noembed1',
+        sourceId: 's1',
+        title: 'Not Embeddable',
+        channelTitle: 'Kids',
+        thumbnailUrl: '',
+        durationSeconds: 200,
+        publishedAt: '',
+        embeddable: false,
+        isLikelyShort: false,
+      },
+    ];
+
+    const filtered = filterVisibleVideos(sample, {
+      blockedVideoIds: ['blocked1'],
+      filterShorts: true,
+      minDurationSeconds: 61,
+    });
+    expect(filtered.map((v) => v.videoId)).toEqual(['good1']);
+
+    const withoutShortFilter = filterVisibleVideos(sample, {
+      blockedVideoIds: ['blocked1'],
+      filterShorts: false,
+      minDurationSeconds: 61,
+    });
+    expect(withoutShortFilter.map((v) => v.videoId)).toEqual(['good1', 'short1']);
+  });
+});
+
+describe('generateMathChallenge', () => {
+  it('generates consistent arithmetic prompts and answers', () => {
+    for (let i = 0; i < 50; i++) {
+      const ch = generateMathChallenge();
+      const multMatch = ch.prompt.match(/^(\d+) × (\d+) = \?$/);
+      const addMatch = ch.prompt.match(/^(\d+) \+ (\d+) = \?$/);
+      expect(Boolean(multMatch || addMatch)).toBe(true);
+      if (multMatch) {
+        expect(ch.answer).toBe(Number(multMatch[1]) * Number(multMatch[2]));
+      }
+      if (addMatch) {
+        expect(ch.answer).toBe(Number(addMatch[1]) + Number(addMatch[2]));
+      }
+    }
+  });
+});
+
+describe('settings export and import', () => {
+  it('exports with and without API key and re-imports cleanly', () => {
+    const custom: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      appName: 'BB 睇片',
+      apiKey: 'AIzaSySecretTestKey123',
+      blockedVideoIds: ['vid123'],
+      sources: [
+        {
+          id: 'ch_1',
+          type: 'channel',
+          sourceId: 'UC1234567890123456789012',
+          uploadsPlaylistId: 'UU1234567890123456789012',
+          title: 'Test Channel',
+          thumbnailUrl: '/icons/icon-192.png',
+          accentColor: '#22A7D6',
+          maxVideos: 30,
+          enabled: true,
+          addedAt: 1730000000000,
+        },
+      ],
+    };
+
+    const withoutKey = parseImportedSettings(exportSettingsJson(custom, false));
+    expect(withoutKey.apiKey).toBe('');
+    expect(withoutKey.appName).toBe('BB 睇片');
+    expect(withoutKey.sources).toHaveLength(1);
+    expect(withoutKey.blockedVideoIds).toEqual(['vid123']);
+
+    const withKey = parseImportedSettings(exportSettingsJson(custom, true));
+    expect(withKey.apiKey).toBe('AIzaSySecretTestKey123');
+  });
+
+  it('rejects malformed JSON or unsupported schema version', () => {
+    expect(() => parseImportedSettings('not json')).toThrow();
+    expect(() =>
+      parseImportedSettings(JSON.stringify({ schemaVersion: 99, sources: [] }))
+    ).toThrow();
+  });
+});

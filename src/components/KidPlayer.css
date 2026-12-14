@@ -1,0 +1,366 @@
+.kid-player-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #14110f;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.player-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.youtube-iframe-host {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.youtube-iframe-host iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  pointer-events: none;
+}
+
+/* Full transparent shield blocking EVERY click/tap onto the YouTube iframe */
+.touch-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: transparent;
+  touch-action: manipulation;
+}
+
+/* Active Controls HUD (visible on tap when unlocked) */
+.player-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(18px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(22px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  background: linear-gradient(
+    to bottom,
+    hsla(24, 30%, 8%, 0.72) 0%,
+    transparent 28%,
+    transparent 72%,
+    hsla(24, 30%, 8%, 0.78) 100%
+  );
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.player-hud.is-visible {
+  opacity: 1;
+}
+
+.player-hud.is-visible .hud-interactive {
+  pointer-events: auto;
+}
+
+.hud-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hud-right-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 10px 18px;
+  border-radius: var(--radius-pill);
+  background: hsla(0, 0%, 100%, 0.16);
+  backdrop-filter: blur(12px);
+  border: 2px solid hsla(0, 0%, 100%, 0.28);
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 800;
+  transition: transform 0.15s var(--ease-spring), background-color 0.16s ease;
+}
+
+.hud-pill-btn:hover {
+  background: hsla(0, 0%, 100%, 0.24);
+}
+
+.hud-pill-btn:active {
+  transform: scale(0.95);
+}
+
+.hud-pill-btn--back {
+  background: hsla(13, 86%, 58%, 0.92);
+  border-color: hsla(13, 95%, 78%, 0.5);
+}
+
+.hud-center-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hud-big-play-btn {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: hsla(0, 0%, 100%, 0.94);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 12px 32px hsla(0, 0%, 0%, 0.4);
+  transition: transform 0.16s var(--ease-spring);
+}
+
+.hud-big-play-btn:active {
+  transform: scale(0.92);
+}
+
+.hud-bottom-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 780px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.hud-video-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: hsla(0, 0%, 100%, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hud-time {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: hsla(0, 0%, 100%, 0.88);
+  font-variant-numeric: tabular-nums;
+  min-width: 42px;
+}
+
+.hud-progress-track {
+  flex: 1;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: hsla(0, 0%, 100%, 0.24);
+  overflow: hidden;
+}
+
+.hud-progress-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent-sun);
+  transition: width 0.2s linear;
+}
+
+/* Anti-Touch Lock Overlay */
+.touch-lock-corner {
+  position: absolute;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(20px, env(safe-area-inset-right));
+  z-index: 30;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.touch-lock-corner.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.touch-unlock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px 10px 12px;
+  min-height: 58px;
+  border-radius: var(--radius-pill);
+  background: hsla(24, 24%, 14%, 0.86);
+  border: 2px solid hsla(40, 96%, 60%, 0.65);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 0.95rem;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px hsla(0, 0%, 0%, 0.45);
+  touch-action: none;
+}
+
+.unlock-ring-wrap {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.unlock-ring-svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.unlock-ring-bg {
+  fill: none;
+  stroke: hsla(0, 0%, 100%, 0.22);
+  stroke-width: 3.5;
+}
+
+.unlock-ring-fg {
+  fill: none;
+  stroke: var(--accent-sun);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
+/* Full Covers (Loading / Paused / Ended / Error) hiding YouTube native shelves */
+.player-state-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: hsla(24, 25%, 10%, 0.88);
+  backdrop-filter: blur(22px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.cover-card {
+  width: 100%;
+  max-width: 480px;
+  background: hsla(38, 60%, 97%, 0.98);
+  color: var(--text-primary);
+  border-radius: 32px;
+  padding: 28px 24px;
+  box-shadow: 0 24px 60px hsla(0, 0%, 0%, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.cover-thumb {
+  width: 220px;
+  aspect-ratio: 16 / 9;
+  border-radius: 18px;
+  object-fit: cover;
+  box-shadow: 0 8px 20px hsla(24, 30%, 20%, 0.16);
+}
+
+.cover-heading {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 900;
+  color: var(--text-primary);
+}
+
+.cover-subtext {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.cover-actions {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.cover-big-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 64px;
+  padding: 14px 22px;
+  border-radius: 20px;
+  font-size: 1.2rem;
+  font-weight: 900;
+  transition: transform 0.15s var(--ease-spring), box-shadow 0.15s var(--ease-spring);
+}
+
+.cover-big-btn:active {
+  transform: translateY(3px);
+}
+
+.cover-big-btn--play {
+  background: var(--accent-sun);
+  color: hsl(24, 42%, 15%);
+  box-shadow: 0 6px 0 var(--accent-sun-dark);
+}
+
+.cover-big-btn--play:active {
+  box-shadow: 0 2px 0 var(--accent-sun-dark);
+}
+
+.cover-big-btn--home {
+  background: var(--accent-sky);
+  color: #ffffff;
+  box-shadow: 0 6px 0 var(--accent-sky-dark);
+}
+
+.cover-big-btn--home:active {
+  box-shadow: 0 2px 0 var(--accent-sky-dark);
+}
+
+.cover-big-btn--soft {
+  background: var(--surface-soft);
+  color: var(--text-primary);
+  border: 2px solid var(--border-warm);
+  box-shadow: 0 4px 0 var(--border-warm);
+}
+
+.loading-pulse-circle {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: hsla(40, 96%, 54%, 0.2);
+  color: var(--accent-sun);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

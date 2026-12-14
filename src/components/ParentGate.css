@@ -1,0 +1,175 @@
+.gate-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: hsla(24, 28%, 12%, 0.6);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.gate-card {
+  width: 100%;
+  max-width: 390px;
+  background: var(--surface-card);
+  border-radius: 28px;
+  padding: 26px 22px 22px;
+  box-shadow: var(--shadow-modal);
+  border: 2px solid var(--border-warm);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.gate-card.is-shaking {
+  animation: gateShake 0.36s ease;
+}
+
+@keyframes gateShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-8px);
+  }
+  40% {
+    transform: translateX(8px);
+  }
+  60% {
+    transform: translateX(-6px);
+  }
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+.gate-badge-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 18px;
+  background: hsl(194, 78%, 94%);
+  color: var(--accent-sky-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gate-title {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 900;
+  color: var(--text-primary);
+}
+
+.gate-subtitle {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.gate-prompt-box {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--surface-soft);
+  border: 2px solid var(--border-warm);
+  text-align: center;
+}
+
+.gate-math-question {
+  font-size: 1.75rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.gate-answer-display {
+  min-height: 36px;
+  font-size: 1.55rem;
+  font-weight: 900;
+  color: var(--accent-sky-dark);
+  letter-spacing: 0.08em;
+}
+
+.gate-pin-dots {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  padding: 10px 0;
+}
+
+.gate-pin-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2.5px solid var(--border-strong);
+  background: transparent;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+}
+
+.gate-pin-dot.is-filled {
+  background: var(--accent-sky);
+  border-color: var(--accent-sky);
+  transform: scale(1.1);
+}
+
+.gate-error-msg {
+  margin: 0;
+  min-height: 20px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: hsl(8, 74%, 46%);
+  text-align: center;
+}
+
+.gate-keypad {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.gate-key-btn {
+  min-height: 54px;
+  border-radius: 16px;
+  background: var(--surface-soft);
+  border: 1.5px solid var(--border-warm);
+  box-shadow: 0 3px 0 var(--border-warm);
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s ease, background-color 0.14s ease;
+}
+
+.gate-key-btn:hover {
+  background: hsl(40, 50%, 91%);
+}
+
+.gate-key-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--border-warm);
+}
+
+.gate-key-btn--action {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.gate-footer-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 2px;
+}

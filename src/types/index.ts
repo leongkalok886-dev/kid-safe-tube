@@ -1,4 +1,5 @@
 export type SourceType = 'channel' | 'playlist';
+export type ChannelSortOrder = 'popular' | 'latest';
 
 export interface ContentSource {
   id: string;
@@ -9,6 +10,7 @@ export interface ContentSource {
   thumbnailUrl: string;
   accentColor: string;
   maxVideos: number;
+  sortOrder?: ChannelSortOrder;
   enabled: boolean;
   addedAt: number;
   lastSyncedAt?: number;
@@ -25,6 +27,7 @@ export interface VideoItem {
   publishedAt: string;
   embeddable: boolean;
   isLikelyShort: boolean;
+  viewCount?: number;
 }
 
 export interface BlockedVideoMeta {
@@ -55,7 +58,14 @@ export interface AppSettings {
   parentLock: ParentLockConfig;
 }
 
+export interface SourceSyncMeta {
+  syncedAt: number;
+  sortOrder?: ChannelSortOrder;
+  maxVideos: number;
+}
+
 export interface SyncCache {
   videosBySource: Record<string, VideoItem[]>;
+  sourceMeta?: Record<string, SourceSyncMeta>;
   updatedAt: number;
 }

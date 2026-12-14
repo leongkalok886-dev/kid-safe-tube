@@ -1,4 +1,4 @@
-import type { AppSettings, ContentSource, SyncCache, VideoItem } from '../types';
+import type { AppSettings, ContentSource, SourceSyncMeta, SyncCache, VideoItem } from '../types';
 import { assetUrl } from '../utils/assetUrl';
 
 const SETTINGS_STORAGE_KEY = 'kid_safe_tube_settings_v1';
@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
 export const EMPTY_SYNC_CACHE: SyncCache = {
   videosBySource: {},
+  sourceMeta: {},
   updatedAt: 0,
 };
 
@@ -78,8 +79,13 @@ export function loadSyncCache(): SyncCache {
     if (!parsed || typeof parsed.videosBySource !== 'object' || parsed.videosBySource === null) {
       return { ...EMPTY_SYNC_CACHE };
     }
+    const rawMeta =
+      parsed.sourceMeta && typeof parsed.sourceMeta === 'object'
+        ? (parsed.sourceMeta as Record<string, SourceSyncMeta>)
+        : {};
     return {
       videosBySource: parsed.videosBySource as Record<string, VideoItem[]>,
+      sourceMeta: rawMeta,
       updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
     };
   } catch {
@@ -128,6 +134,12 @@ function normalizeSource(raw: unknown, idx: number): ContentSource {
         ? s.accentColor
         : SOURCE_ACCENT_COLORS[idx % SOURCE_ACCENT_COLORS.length],
     maxVideos: typeof s.maxVideos === 'number' && s.maxVideos > 0 ? Math.min(s.maxVideos, 100) : 30,
+    sortOrder:
+      s.type === 'channel'
+        ? s.sortOrder === 'latest'
+          ? 'latest'
+          : 'popular'
+        : undefined,
     enabled: typeof s.enabled === 'boolean' ? s.enabled : true,
     addedAt: typeof s.addedAt === 'number' ? s.addedAt : Date.now(),
     lastSyncedAt: typeof s.lastSyncedAt === 'number' ? s.lastSyncedAt : undefined,

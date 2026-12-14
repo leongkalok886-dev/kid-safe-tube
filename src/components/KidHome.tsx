@@ -1,4 +1,4 @@
-import { AlertCircle, Lock, Maximize, Minimize, Play, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertCircle, Lock, Maximize, Minimize, Play, RefreshCw, Shuffle, Sparkles } from 'lucide-react';
 import type { ContentSource, VideoItem } from '../types';
 import { assetUrl } from '../utils/assetUrl';
 import { formatDuration } from '../utils/youtubeParser';
@@ -10,6 +10,7 @@ interface KidHomeProps {
   videos: VideoItem[];
   selectedSourceId: string;
   onSelectSource: (sourceId: string) => void;
+  onReshuffle: () => void;
   onSelectVideo: (video: VideoItem) => void;
   onOpenParentGate: () => void;
   hideTitlesForKid: boolean;
@@ -28,6 +29,7 @@ export function KidHome({
   videos,
   selectedSourceId,
   onSelectSource,
+  onReshuffle,
   onSelectVideo,
   onOpenParentGate,
   hideTitlesForKid,
@@ -39,10 +41,7 @@ export function KidHome({
   canUseFullscreenApi,
   onToggleFullscreen,
 }: KidHomeProps) {
-  const displayedVideos =
-    selectedSourceId === 'all'
-      ? videos
-      : videos.filter((v) => v.sourceId === selectedSourceId);
+  const displayedVideos = videos;
 
   return (
     <div className="kid-home">
@@ -69,6 +68,19 @@ export function KidHome({
               <RefreshCw size={15} className="spin-icon" />
               <span>更新中</span>
             </span>
+          )}
+          {selectedSourceId === 'all' && displayedVideos.length > 1 && (
+            <button
+              id="btn-reshuffle-all"
+              type="button"
+              className="home-reshuffle-btn"
+              onClick={onReshuffle}
+              aria-label="隨機換過啲影片次序"
+              title="換排次序"
+            >
+              <Shuffle size={15} />
+              <span className="home-reshuffle-label">換排</span>
+            </button>
           )}
           {!isNativeFullscreenPwa && canUseFullscreenApi && (
             <button

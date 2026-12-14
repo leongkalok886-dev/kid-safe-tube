@@ -18,13 +18,14 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { AppSettings, ContentSource, VideoItem } from '../types';
+import type { AppSettings, ChannelSortOrder, ContentSource, VideoItem } from '../types';
 import {
   exportSettingsJson,
   parseImportedSettings,
   SOURCE_ACCENT_COLORS,
 } from '../services/storage';
 import { resolveSourceFromInput, testApiKey } from '../services/youtubeApi';
+import { formatViewCount } from '../utils/shuffle';
 import { formatDuration } from '../utils/youtubeParser';
 import './ParentPanel.css';
 
@@ -461,7 +462,13 @@ export function ParentPanel({
                               )}
                             </div>
                             <p className="source-item-meta">
-                              已載入 {count} 條影片
+                              {src.type === 'channel'
+                                ? `${
+                                    (src.sortOrder ?? 'popular') === 'popular'
+                                      ? '最熱門'
+                                      : '最新'
+                                  }頭 ${src.maxVideos} 條 · 已載入 ${count} 條影片`
+                                : `播放清單 · 已載入 ${count} 條影片`}
                               {!src.enabled && ' · 已暫停顯示'}
                             </p>
                           </div>
@@ -492,25 +499,58 @@ export function ParentPanel({
                             </div>
 
                             <div className="source-actions-group">
+                              {src.type === 'channel' && (
+                                <select
+                                  className="mini-select"
+                                  aria-label="頻道影片排序方式"
+                                  value={src.sortOrder ?? 'popular'}
+                                  onChange={(e) => {
+                                    const nextOrder = e.target.value as ChannelSortOrder;
+                                    const updated: ContentSource = {
+                                      ...src,
+                                      sortOrder: nextOrder,
+                                    };
+                                    onUpdateSettings((prev) => ({
+                                      ...prev,
+                                      sources: prev.sources.map((item) =>
+                                        item.id === src.id ? updated : item
+                                      ),
+                                    }));
+                                    if (settings.apiKey.trim()) {
+                                      void onSyncSource(updated);
+                                    }
+                                  }}
+                                >
+                                  <option value="popular">最熱門</option>
+                                  <option value="latest">最新發布</option>
+                                </select>
+                              )}
+
                               <select
                                 className="mini-select"
                                 aria-label="最多載入影片數量"
                                 value={src.maxVideos}
-                                onChange={(e) =>
+                                onChange={(e) => {
+                                  const nextMax = Number(e.target.value);
+                                  const updated: ContentSource = {
+                                    ...src,
+                                    maxVideos: nextMax,
+                                  };
                                   onUpdateSettings((prev) => ({
                                     ...prev,
                                     sources: prev.sources.map((item) =>
-                                      item.id === src.id
-                                        ? { ...item, maxVideos: Number(e.target.value) }
-                                        : item
+                                      item.id === src.id ? updated : item
                                     ),
-                                  }))
-                                }
+                                  }));
+                                  if (settings.apiKey.trim()) {
+                                    void onSyncSource(updated);
+                                  }
+                                }}
                               >
-                                <option value={15}>最新 15 條</option>
-                                <option value={30}>最新 30 條</option>
-                                <option value={50}>最新 50 條</option>
-                                <option value={80}>最新 80 條</option>
+                                <option value={15}>頭 15 條</option>
+                                <option value={30}>頭 30 條</option>
+                                <option value={50}>頭 50 條</option>
+                                <option value={80}>頭 80 條</option>
                               </select>
 
                               <button
@@ -640,7 +680,9 @@ export function ParentPanel({
                 <p className="parent-card-desc">無符合條件嘅影片。</p>
               ) : (
                 <div className="video-mod-list">
-                  {visibleModList.map((video) => (
+                  {visibleModList.map((video) => {
+                    const viewText = formatViewCount(video.viewCount);
+                    return (
                     <div key={`${video.sourceId}-${video.videoId}`} className="video-mod-row">
                       <div className="video-mod-thumb-wrap">
                         <img
@@ -658,6 +700,7 @@ export function ParentPanel({
                         <h3 className="video-mod-title">{video.title}</h3>
                         <p className="video-mod-sub">
                           <span>{video.channelTitle}</span>
+                          {viewText && <span>· {viewText}</span>}
                           {video.isLikelyShort && (
                             <span className="short-tag">Short / 短片（已自動過濾）</span>
                           )}
@@ -674,7 +717,8 @@ export function ParentPanel({
                         <span>隱藏／封鎖</span>
                       </button>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               )
             ) : blockedModList.length === 0 ? (

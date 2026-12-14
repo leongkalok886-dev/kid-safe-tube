@@ -79,7 +79,8 @@
 }
 
 .parent-gate-btn,
-.home-fullscreen-btn {
+.home-fullscreen-btn,
+.home-reshuffle-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -96,13 +97,15 @@
 }
 
 .parent-gate-btn:hover,
-.home-fullscreen-btn:hover {
+.home-fullscreen-btn:hover,
+.home-reshuffle-btn:hover {
   background: var(--surface-card);
   color: var(--text-primary);
 }
 
 .parent-gate-btn:active,
-.home-fullscreen-btn:active {
+.home-fullscreen-btn:active,
+.home-reshuffle-btn:active {
   transform: scale(0.96);
 }
 
@@ -112,12 +115,32 @@
   border-color: hsl(194, 60%, 78%);
 }
 
-@media (max-width: 430px) {
-  .home-fullscreen-btn {
-    padding: 8px 11px;
+@media (max-width: 480px) {
+  .kid-brand {
+    gap: 8px;
   }
-  .home-fullscreen-label {
+  .kid-brand-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+  }
+  .kid-brand-text {
+    gap: 6px;
+  }
+  .kid-header-actions {
+    gap: 6px;
+  }
+  .home-fullscreen-btn,
+  .home-reshuffle-btn {
+    width: 42px;
+    padding: 0;
+  }
+  .home-fullscreen-label,
+  .home-reshuffle-label {
     display: none;
+  }
+  .parent-gate-btn {
+    padding: 8px 11px;
   }
 }
 

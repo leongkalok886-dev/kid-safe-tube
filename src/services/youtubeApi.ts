@@ -261,6 +261,7 @@ export async function resolveSourceFromInput(
     thumbnailUrl: pickThumbnail(channel.snippet?.thumbnails),
     accentColor,
     maxVideos: 30,
+    sortOrder: 'popular',
     enabled: true,
     addedAt: Date.now(),
   };
@@ -276,6 +277,15 @@ interface PlaylistItemsResponse {
       resourceId?: {
         videoId?: string;
       };
+    };
+  }>;
+}
+
+interface SearchVideosResponse {
+  nextPageToken?: string;
+  items?: Array<{
+    id?: {
+      videoId?: string;
     };
   }>;
 }
@@ -298,7 +308,82 @@ interface VideosDetailsResponse {
       embeddable?: boolean;
       privacyStatus?: string;
     };
+    statistics?: {
+      viewCount?: string;
+    };
   }>;
+}
+
+async function fetchVideoDetailsMap(
+  apiKey: string,
+  videoIds: string[],
+  source: ContentSource
+): Promise<Map<string, VideoItem>> {
+  const resultMap = new Map<string, VideoItem>();
+
+  for (let i = 0; i < videoIds.length; i += 50) {
+    const chunk = videoIds.slice(i, i + 50);
+    const details = await fetchYouTubeJson<VideosDetailsResponse>(
+      'videos',
+      {
+        part: 'snippet,contentDetails,status,statistics',
+        id: chunk.join(','),
+      },
+      apiKey
+    );
+
+    for (const v of details.items ?? []) {
+      const embeddable = v.status?.embeddable !== false;
+      const privacyStatus = v.status?.privacyStatus;
+      const liveBroadcastContent = v.snippet?.liveBroadcastContent ?? 'none';
+      const durationSeconds = parseIsoDuration(v.contentDetails?.duration ?? '');
+
+      if (!embeddable || privacyStatus === 'private') continue;
+      if (liveBroadcastContent !== 'none') continue;
+      if (durationSeconds <= 0) continue;
+
+      const title = v.snippet?.title?.trim() || '無標題影片';
+      const description = v.snippet?.description ?? '';
+      const rawViews = Number(v.statistics?.viewCount ?? 0);
+      const viewCount = Number.isFinite(rawViews) && rawViews > 0 ? rawViews : 0;
+
+      resultMap.set(v.id, {
+        videoId: v.id,
+        sourceId: source.id,
+        title,
+        channelTitle: v.snippet?.channelTitle?.trim() || source.title,
+        thumbnailUrl: pickThumbnail(v.snippet?.thumbnails, v.id),
+        durationSeconds,
+        publishedAt: v.snippet?.publishedAt ?? '',
+        embeddable,
+        isLikelyShort: isLikelyShortVideo({
+          durationSeconds,
+          title,
+          description,
+        }),
+        viewCount,
+      });
+    }
+  }
+
+  return resultMap;
+}
+
+function selectWithShortAllowance(items: VideoItem[], targetCount: number): VideoItem[] {
+  const selected: VideoItem[] = [];
+  let nonShortAdded = 0;
+
+  for (const item of items) {
+    if (!item.isLikelyShort) {
+      if (nonShortAdded >= targetCount) break;
+      nonShortAdded++;
+      selected.push(item);
+    } else if (selected.length < targetCount + 20) {
+      selected.push(item);
+    }
+  }
+
+  return selected;
 }
 
 export async function fetchVideosForSource(
@@ -307,6 +392,63 @@ export async function fetchVideosForSource(
 ): Promise<VideoItem[]> {
   if (source.isDemo) {
     return [];
+  }
+
+  const effectiveSort =
+    source.type === 'channel' ? (source.sortOrder ?? 'popular') : 'latest';
+
+  if (source.type === 'channel' && effectiveSort === 'popular') {
+    const collectedIds: string[] = [];
+    const mergedMap = new Map<string, VideoItem>();
+    let pageToken = '';
+    const maxPages = source.maxVideos > 50 ? 3 : 2;
+
+    for (let pageIndex = 0; pageIndex < maxPages; pageIndex++) {
+      const params: Record<string, string> = {
+        part: 'id',
+        channelId: source.sourceId,
+        type: 'video',
+        order: 'viewCount',
+        videoEmbeddable: 'true',
+        maxResults: '50',
+      };
+      if (pageToken) {
+        params.pageToken = pageToken;
+      }
+
+      const searchRes = await fetchYouTubeJson<SearchVideosResponse>('search', params, apiKey);
+      const pageIds: string[] = [];
+
+      for (const item of searchRes.items ?? []) {
+        const vid = item.id?.videoId;
+        if (vid && !collectedIds.includes(vid)) {
+          collectedIds.push(vid);
+          pageIds.push(vid);
+        }
+      }
+
+      if (pageIds.length > 0) {
+        const pageMap = await fetchVideoDetailsMap(apiKey, pageIds, source);
+        for (const [id, video] of pageMap.entries()) {
+          mergedMap.set(id, video);
+        }
+      }
+
+      const nonShortCount = Array.from(mergedMap.values()).filter(
+        (v) => !v.isLikelyShort
+      ).length;
+
+      if (!searchRes.nextPageToken || nonShortCount >= source.maxVideos) {
+        break;
+      }
+      pageToken = searchRes.nextPageToken;
+    }
+
+    const sortedPopular = Array.from(mergedMap.values()).sort(
+      (a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0)
+    );
+
+    return selectWithShortAllowance(sortedPopular, source.maxVideos);
   }
 
   const targetPlaylistId =
@@ -351,49 +493,7 @@ export async function fetchVideosForSource(
     return [];
   }
 
-  const resultMap = new Map<string, VideoItem>();
-
-  for (let i = 0; i < collectedIds.length; i += 50) {
-    const chunk = collectedIds.slice(i, i + 50);
-    const details = await fetchYouTubeJson<VideosDetailsResponse>(
-      'videos',
-      {
-        part: 'snippet,contentDetails,status',
-        id: chunk.join(','),
-      },
-      apiKey
-    );
-
-    for (const v of details.items ?? []) {
-      const embeddable = v.status?.embeddable !== false;
-      const privacyStatus = v.status?.privacyStatus;
-      const liveBroadcastContent = v.snippet?.liveBroadcastContent ?? 'none';
-      const durationSeconds = parseIsoDuration(v.contentDetails?.duration ?? '');
-
-      if (!embeddable || privacyStatus === 'private') continue;
-      if (liveBroadcastContent !== 'none') continue;
-      if (durationSeconds <= 0) continue;
-
-      const title = v.snippet?.title?.trim() || '無標題影片';
-      const description = v.snippet?.description ?? '';
-
-      resultMap.set(v.id, {
-        videoId: v.id,
-        sourceId: source.id,
-        title,
-        channelTitle: v.snippet?.channelTitle?.trim() || source.title,
-        thumbnailUrl: pickThumbnail(v.snippet?.thumbnails, v.id),
-        durationSeconds,
-        publishedAt: v.snippet?.publishedAt ?? '',
-        embeddable,
-        isLikelyShort: isLikelyShortVideo({
-          durationSeconds,
-          title,
-          description,
-        }),
-      });
-    }
-  }
+  const resultMap = await fetchVideoDetailsMap(apiKey, collectedIds, source);
 
   // Preserve playlist / channel chronological order
   const ordered: VideoItem[] = [];
@@ -402,10 +502,7 @@ export async function fetchVideosForSource(
     if (item) {
       ordered.push(item);
     }
-    if (ordered.length >= source.maxVideos) {
-      break;
-    }
   }
 
-  return ordered;
+  return selectWithShortAllowance(ordered, source.maxVideos);
 }

@@ -1,11 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_SETTINGS,
   exportSettingsJson,
   parseImportedSettings,
 } from '../../services/storage';
-import type { AppSettings, VideoItem } from '../../types';
+import { fetchVideosForSource } from '../../services/youtubeApi';
+import type { AppSettings, ContentSource, VideoItem } from '../../types';
 import { generateMathChallenge } from '../mathLock';
+import { formatViewCount, shuffleVideos } from '../shuffle';
 import {
   filterVisibleVideos,
   formatDuration,
@@ -302,5 +304,168 @@ describe('disableYouTubeCaptions', () => {
     } as unknown as YTPlayerInstance;
 
     expect(() => disableYouTubeCaptions(throwingPlayer)).not.toThrow();
+  });
+});
+
+describe('shuffleVideos and formatViewCount', () => {
+  it('shuffles items deterministically per seed without mutating input and varies across seeds', () => {
+    const items = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8'];
+    const snapshot = [...items];
+
+    const runA1 = shuffleVideos(items, 12345);
+    const runA2 = shuffleVideos(items, 12345);
+    const runB = shuffleVideos(items, 987654);
+
+    expect(items).toEqual(snapshot);
+    expect(runA1).toEqual(runA2);
+    expect(runA1.slice().sort()).toEqual(items.slice().sort());
+    expect(runA1).not.toEqual(runB);
+  });
+
+  it('formats view counts in Traditional Chinese cleanly', () => {
+    expect(formatViewCount(undefined)).toBe('');
+    expect(formatViewCount(0)).toBe('');
+    expect(formatViewCount(980)).toBe('980次觀看');
+    expect(formatViewCount(42_500)).toBe('4.3萬次觀看');
+    expect(formatViewCount(3_580_000)).toBe('358萬次觀看');
+    expect(formatViewCount(245_000_000)).toBe('2.5億次觀看');
+  });
+
+  it('defaults legacy channel backup without sortOrder to popular', () => {
+    const legacy = JSON.stringify({
+      schemaVersion: 1,
+      appName: '乖乖睇',
+      sources: [
+        {
+          id: 'ch_legacy',
+          type: 'channel',
+          sourceId: 'UCUCLqQ9kM3h9h4fP1zA11AA',
+          uploadsPlaylistId: 'UUUCLqQ9kM3h9h4fP1zA11AA',
+          title: 'Legacy Channel',
+          thumbnailUrl: '/icons/icon-192.png',
+          accentColor: '#22A7D6',
+          maxVideos: 30,
+          enabled: true,
+          addedAt: 1730000000000,
+        },
+      ],
+    });
+    const parsed = parseImportedSettings(legacy);
+    expect(parsed.sources[0]?.sortOrder).toBe('popular');
+  });
+});
+
+describe('fetchVideosForSource popular channel mode', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('uses search.list order=viewCount and sorts resolved videos by viewCount descending', async () => {
+    const calledUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calledUrls.push(url);
+
+      if (url.includes('/search?')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              { id: { videoId: 'vidLow' } },
+              { id: { videoId: 'vidHigh' } },
+              { id: { videoId: 'vidShort' } },
+              { id: { videoId: 'vidMid' } },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (url.includes('/videos?')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'vidLow',
+                snippet: {
+                  title: 'Low Views Song',
+                  channelTitle: 'Kids Channel',
+                  publishedAt: '2024-01-01T00:00:00Z',
+                  liveBroadcastContent: 'none',
+                  thumbnails: { high: { url: 'https://i.ytimg.com/vi/vidLow/hqdefault.jpg' } },
+                },
+                contentDetails: { duration: 'PT3M10S' },
+                status: { embeddable: true, privacyStatus: 'public' },
+                statistics: { viewCount: '50000' },
+              },
+              {
+                id: 'vidHigh',
+                snippet: {
+                  title: 'Top Hit Song',
+                  channelTitle: 'Kids Channel',
+                  publishedAt: '2021-01-01T00:00:00Z',
+                  liveBroadcastContent: 'none',
+                  thumbnails: { high: { url: 'https://i.ytimg.com/vi/vidHigh/hqdefault.jpg' } },
+                },
+                contentDetails: { duration: 'PT2M45S' },
+                status: { embeddable: true, privacyStatus: 'public' },
+                statistics: { viewCount: '95000000' },
+              },
+              {
+                id: 'vidShort',
+                snippet: {
+                  title: 'Short Clip #shorts',
+                  channelTitle: 'Kids Channel',
+                  publishedAt: '2025-01-01T00:00:00Z',
+                  liveBroadcastContent: 'none',
+                  thumbnails: { high: { url: 'https://i.ytimg.com/vi/vidShort/hqdefault.jpg' } },
+                },
+                contentDetails: { duration: 'PT40S' },
+                status: { embeddable: true, privacyStatus: 'public' },
+                statistics: { viewCount: '120000000' },
+              },
+              {
+                id: 'vidMid',
+                snippet: {
+                  title: 'Medium Views Song',
+                  channelTitle: 'Kids Channel',
+                  publishedAt: '2023-01-01T00:00:00Z',
+                  liveBroadcastContent: 'none',
+                  thumbnails: { high: { url: 'https://i.ytimg.com/vi/vidMid/hqdefault.jpg' } },
+                },
+                contentDetails: { duration: 'PT4M00S' },
+                status: { embeddable: true, privacyStatus: 'public' },
+                statistics: { viewCount: '1200000' },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const channelSource: ContentSource = {
+      id: 'ch_test',
+      type: 'channel',
+      sourceId: 'UCTEST123456789012345678',
+      uploadsPlaylistId: 'UUTEST123456789012345678',
+      title: 'Kids Channel',
+      thumbnailUrl: '/icons/icon-192.png',
+      accentColor: '#22A7D6',
+      maxVideos: 30,
+      sortOrder: 'popular',
+      enabled: true,
+      addedAt: 1730000000000,
+    };
+
+    const result = await fetchVideosForSource('AIzaTestKey', channelSource);
+
+    expect(calledUrls.some((u) => u.includes('/search?') && u.includes('order=viewCount') && u.includes('videoEmbeddable=true'))).toBe(true);
+    expect(calledUrls.some((u) => u.includes('/videos?') && u.includes('statistics'))).toBe(true);
+    expect(result.map((v) => v.videoId)).toEqual(['vidShort', 'vidHigh', 'vidMid', 'vidLow']);
+    expect(result.find((v) => v.videoId === 'vidHigh')?.viewCount).toBe(95000000);
   });
 });

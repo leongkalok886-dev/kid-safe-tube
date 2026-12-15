@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  Cloud,
   Download,
   Eye,
   EyeOff,
@@ -10,12 +11,14 @@ import {
   FolderPlus,
   KeyRound,
   ListVideo,
+  LogOut,
   Plus,
   RefreshCw,
   RotateCcw,
   Settings,
   ShieldBan,
   Trash2,
+  Tv,
   Upload,
 } from 'lucide-react';
 import type { AppSettings, ChannelSortOrder, ContentSource, VideoItem } from '../types';
@@ -37,8 +40,14 @@ interface ParentPanelProps {
   allSourceVideos: Record<string, VideoItem[]>;
   isSyncing: boolean;
   lastSyncedAt: number;
+  cloudMode?: boolean;
+  youtubeKeyConfigured?: boolean;
   onUpdateSettings: (updater: (prev: AppSettings) => AppSettings) => void;
   onAddSourceAndSync: (source: ContentSource) => Promise<void>;
+  onCloudAddSource?: (input: string) => Promise<{ title: string }>;
+  onCloudTestKey?: () => Promise<{ ok: true } | { ok: false; message: string }>;
+  onCloudLogoutAdmin?: () => Promise<void>;
+  onCloudLogoutDevice?: () => Promise<void>;
   onSyncSource: (source: ContentSource) => Promise<void>;
   onSyncAll: () => Promise<void>;
   onClose: () => void;
@@ -50,8 +59,14 @@ export function ParentPanel({
   allSourceVideos,
   isSyncing,
   lastSyncedAt,
+  cloudMode = false,
+  youtubeKeyConfigured = false,
   onUpdateSettings,
   onAddSourceAndSync,
+  onCloudAddSource,
+  onCloudTestKey,
+  onCloudLogoutAdmin,
+  onCloudLogoutDevice,
   onSyncSource,
   onSyncAll,
   onClose,
@@ -83,17 +98,46 @@ export function ParentPanel({
     e.preventDefault();
     setSourceMsg(null);
 
+    const trimmed = sourceInput.trim();
+    if (!trimmed) {
+      setSourceMsg({ ok: false, text: '請貼上 YouTube 頻道網址、@代號或播放清單連結。' });
+      return;
+    }
+
+    if (cloudMode) {
+      if (!youtubeKeyConfigured) {
+        setSourceMsg({
+          ok: false,
+          text: 'Cloudflare 後端尚未設定 YOUTUBE_API_KEY，請先於 Cloudflare Pages 環境變數加入。',
+        });
+        return;
+      }
+      if (!onCloudAddSource) return;
+
+      setAddingSource(true);
+      try {
+        const added = await onCloudAddSource(trimmed);
+        setSourceInput('');
+        setSourceMsg({
+          ok: true,
+          text: `已成功加入「${added.title}」並同步至雲端，所有裝置都會自動更新！`,
+        });
+      } catch (err) {
+        setSourceMsg({
+          ok: false,
+          text: err instanceof Error ? err.message : '加入失敗，請檢查連結格式。',
+        });
+      } finally {
+        setAddingSource(false);
+      }
+      return;
+    }
+
     if (!settings.apiKey.trim()) {
       setSourceMsg({
         ok: false,
         text: '請先喺「安全與設定」分頁輸入你嘅免費 YouTube Data API v3 Key。',
       });
-      return;
-    }
-
-    const trimmed = sourceInput.trim();
-    if (!trimmed) {
-      setSourceMsg({ ok: false, text: '請貼上 YouTube 頻道網址、@代號或播放清單連結。' });
       return;
     }
 
@@ -130,6 +174,23 @@ export function ParentPanel({
   };
 
   const handleTestAndSaveKey = async () => {
+    if (cloudMode) {
+      if (!onCloudTestKey) return;
+      setTestingApi(true);
+      setApiFeedback(null);
+      const res = await onCloudTestKey();
+      setTestingApi(false);
+      if (res.ok) {
+        setApiFeedback({
+          ok: true,
+          text: 'Cloudflare 後端 YouTube API 連線正常！',
+        });
+      } else {
+        setApiFeedback({ ok: false, text: res.message });
+      }
+      return;
+    }
+
     const trimmed = apiKeyDraft.trim();
     onUpdateSettings((prev) => ({ ...prev, apiKey: trimmed }));
 
@@ -167,7 +228,7 @@ export function ParentPanel({
   };
 
   const handleExportJson = () => {
-    const json = exportSettingsJson(settings, exportIncludeKey);
+    const json = exportSettingsJson(settings, cloudMode ? false : exportIncludeKey);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -188,15 +249,20 @@ export function ParentPanel({
       const imported = parseImportedSettings(text);
       onUpdateSettings((prev) => ({
         ...imported,
-        apiKey: imported.apiKey || prev.apiKey,
+        apiKey: cloudMode ? '' : imported.apiKey || prev.apiKey,
       }));
-      if (imported.apiKey) {
+      if (!cloudMode && imported.apiKey) {
         setApiKeyDraft(imported.apiKey);
       }
       setPinDraft(imported.parentLock.pin);
+      if (cloudMode && imported.sources.length > 0 && youtubeKeyConfigured) {
+        void onSyncAll();
+      }
       setBackupFeedback({
         ok: true,
-        text: `成功還原 ${imported.sources.length} 個頻道／清單及設定！`,
+        text: cloudMode
+          ? `成功還原 ${imported.sources.length} 個頻道／清單並自動同步至雲端！`
+          : `成功還原 ${imported.sources.length} 個頻道／清單及設定！`,
       });
     } catch (err) {
       setBackupFeedback({
@@ -289,6 +355,12 @@ export function ParentPanel({
             </div>
             <div>
               <h1 className="parent-heading">家長管理模式</h1>
+              {cloudMode && (
+                <div className="parent-cloud-pill">
+                  <Cloud size={13} />
+                  <span>雲端同步中（Cloudflare KV）· 所有裝置自動同步</span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -346,11 +418,20 @@ export function ParentPanel({
       <main className="parent-main">
         {activeTab === 'sources' && (
           <>
-            {!settings.apiKey && (
+            {((!cloudMode && !settings.apiKey) || (cloudMode && !youtubeKeyConfigured)) && (
               <div className="callout-banner">
                 <p className="callout-banner-text">
-                  <strong>未設定 YouTube API Key：</strong>目前正使用內置「試玩兒歌片單」。
-                  設定好免費 API Key 後，即可自由加入任何 YouTube 頻道同你嘅「不公開播放清單」！
+                  {cloudMode ? (
+                    <>
+                      <strong>後端未設定 YouTube API Key：</strong>目前正使用內置「試玩兒歌片單」。
+                      請於 Cloudflare Pages 環境變數設定 <code>YOUTUBE_API_KEY</code>。
+                    </>
+                  ) : (
+                    <>
+                      <strong>未設定 YouTube API Key：</strong>目前正使用內置「試玩兒歌片單」。
+                      設定好免費 API Key 後，即可自由加入任何 YouTube 頻道同你嘅「不公開播放清單」！
+                    </>
+                  )}
                 </p>
                 <button
                   id="btn-go-settings-api"
@@ -358,7 +439,7 @@ export function ParentPanel({
                   className="btn-tactile btn-sun"
                   onClick={() => setActiveTab('settings')}
                 >
-                  去設定 API Key
+                  {cloudMode ? '檢查連線狀態' : '去設定 API Key'}
                 </button>
               </div>
             )}
@@ -416,7 +497,7 @@ export function ParentPanel({
                   </p>
                 </div>
 
-                {settings.sources.length > 0 && settings.apiKey && (
+                {settings.sources.length > 0 && (cloudMode ? youtubeKeyConfigured : Boolean(settings.apiKey)) && (
                   <button
                     id="btn-sync-all"
                     type="button"
@@ -516,7 +597,7 @@ export function ParentPanel({
                                         item.id === src.id ? updated : item
                                       ),
                                     }));
-                                    if (settings.apiKey.trim()) {
+                                    if (cloudMode ? youtubeKeyConfigured : Boolean(settings.apiKey.trim())) {
                                       void onSyncSource(updated);
                                     }
                                   }}
@@ -542,7 +623,7 @@ export function ParentPanel({
                                       item.id === src.id ? updated : item
                                     ),
                                   }));
-                                  if (settings.apiKey.trim()) {
+                                  if (cloudMode ? youtubeKeyConfigured : Boolean(settings.apiKey.trim())) {
                                     void onSyncSource(updated);
                                   }
                                 }}
@@ -762,45 +843,71 @@ export function ParentPanel({
                 <KeyRound size={20} />
                 <span>YouTube Data API v3 Key</span>
               </h2>
-              <p className="parent-card-desc">
-                API Key 只會儲存在呢部裝置嘅瀏覽器內，唔會上傳去任何第三方伺服器。
-              </p>
+              {cloudMode ? (
+                <>
+                  <p className="parent-card-desc">
+                    API Key 已經加密儲存在 <strong>Cloudflare 後端環境變數</strong>，唔會暴露喺手機或電視瀏覽器，全屋裝置安全共用同一份免費配額。
+                  </p>
+                  <div className="form-row">
+                    <button
+                      id="btn-test-cloud-key"
+                      type="button"
+                      className="btn-tactile btn-sky"
+                      disabled={testingApi}
+                      onClick={handleTestAndSaveKey}
+                    >
+                      {testingApi ? (
+                        <RefreshCw size={18} className="spin-icon" />
+                      ) : (
+                        <CheckCircle2 size={18} />
+                      )}
+                      <span>{testingApi ? '測試中...' : '測試後端 YouTube 連線'}</span>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="parent-card-desc">
+                    API Key 只會儲存在呢部裝置嘅瀏覽器內，唔會上傳去任何第三方伺服器。
+                  </p>
 
-              <div className="form-row">
-                <div style={{ display: 'flex', flex: 1, minWidth: 220, gap: 8 }}>
-                  <input
-                    id="input-api-key"
-                    type={showApiKey ? 'text' : 'password'}
-                    className="text-input"
-                    placeholder="貼上 AIzaSy... 開頭嘅 API Key"
-                    value={apiKeyDraft}
-                    onChange={(e) => setApiKeyDraft(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="btn-tactile btn-outline"
-                    onClick={() => setShowApiKey((v) => !v)}
-                    aria-label={showApiKey ? '隱藏 API Key' : '顯示 API Key'}
-                  >
-                    {showApiKey ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
+                  <div className="form-row">
+                    <div style={{ display: 'flex', flex: 1, minWidth: 220, gap: 8 }}>
+                      <input
+                        id="input-api-key"
+                        type={showApiKey ? 'text' : 'password'}
+                        className="text-input"
+                        placeholder="貼上 AIzaSy... 開頭嘅 API Key"
+                        value={apiKeyDraft}
+                        onChange={(e) => setApiKeyDraft(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="btn-tactile btn-outline"
+                        onClick={() => setShowApiKey((v) => !v)}
+                        aria-label={showApiKey ? '隱藏 API Key' : '顯示 API Key'}
+                      >
+                        {showApiKey ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </button>
+                    </div>
 
-                <button
-                  id="btn-test-api-key"
-                  type="button"
-                  className="btn-tactile btn-sky"
-                  disabled={testingApi}
-                  onClick={handleTestAndSaveKey}
-                >
-                  {testingApi ? (
-                    <RefreshCw size={18} className="spin-icon" />
-                  ) : (
-                    <CheckCircle2 size={18} />
-                  )}
-                  <span>{testingApi ? '測試中...' : '儲存並測試連線'}</span>
-                </button>
-              </div>
+                    <button
+                      id="btn-test-api-key"
+                      type="button"
+                      className="btn-tactile btn-sky"
+                      disabled={testingApi}
+                      onClick={handleTestAndSaveKey}
+                    >
+                      {testingApi ? (
+                        <RefreshCw size={18} className="spin-icon" />
+                      ) : (
+                        <CheckCircle2 size={18} />
+                      )}
+                      <span>{testingApi ? '測試中...' : '儲存並測試連線'}</span>
+                    </button>
+                  </div>
+                </>
+              )}
 
               {apiFeedback && (
                 <div
@@ -1011,18 +1118,22 @@ export function ParentPanel({
             <section className="parent-card">
               <h2 className="parent-card-title">設定檔備份與還原</h2>
               <p className="parent-card-desc">
-                設定儲存在本機瀏覽器。換新平板或清瀏覽器資料前，建議匯出 JSON 備份。
+                {cloudMode
+                  ? '你可以將雲端片單匯出成 JSON 備份，或者將舊裝置匯出嘅 JSON 檔案一鍵匯入同步去所有設備。'
+                  : '設定儲存在本機瀏覽器。換新平板或清瀏覽器資料前，建議匯出 JSON 備份。'}
               </p>
 
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: '0.9rem' }}>
-                <input
-                  id="chk-export-include-key"
-                  type="checkbox"
-                  checked={exportIncludeKey}
-                  onChange={(e) => setExportIncludeKey(e.target.checked)}
-                />
-                <span>匯出時一併包含我嘅 YouTube API Key（只限自己保存）</span>
-              </label>
+              {!cloudMode && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: '0.9rem' }}>
+                  <input
+                    id="chk-export-include-key"
+                    type="checkbox"
+                    checked={exportIncludeKey}
+                    onChange={(e) => setExportIncludeKey(e.target.checked)}
+                  />
+                  <span>匯出時一併包含我嘅 YouTube API Key（只限自己保存）</span>
+                </label>
+              )}
 
               <div className="form-row">
                 <button
@@ -1063,6 +1174,42 @@ export function ParentPanel({
                 </div>
               )}
             </section>
+
+            {cloudMode && (
+              <section className="parent-card">
+                <h2 className="parent-card-title">
+                  <LogOut size={20} />
+                  <span>雲端安全性與裝置授權</span>
+                </h2>
+                <p className="parent-card-desc">
+                  如果部機預備交畀小朋友長用，可以登出家長管理權限（唔影響睇片，但之後改設定需要再輸入家長管理密碼）。
+                </p>
+                <div className="form-row">
+                  {onCloudLogoutAdmin && (
+                    <button
+                      id="btn-logout-admin"
+                      type="button"
+                      className="btn-tactile btn-outline"
+                      onClick={() => void onCloudLogoutAdmin()}
+                    >
+                      <LogOut size={16} />
+                      <span>鎖定／登出家長管理權限</span>
+                    </button>
+                  )}
+                  {onCloudLogoutDevice && (
+                    <button
+                      id="btn-logout-device"
+                      type="button"
+                      className="btn-tactile btn-danger-soft"
+                      onClick={() => void onCloudLogoutDevice()}
+                    >
+                      <LogOut size={16} />
+                      <span>解除呢部裝置嘅家庭授權</span>
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
           </>
         )}
 
@@ -1101,10 +1248,10 @@ export function ParentPanel({
                   將播放清單嘅私隱權設為「<strong>不公開（Unlisted）</strong>」—— 街外人搜尋唔到，但呢個 APP 讀得到！
                 </li>
                 <li>
-                  複製呢條播放清單連結，喺小朋友部平板／手機嘅「頻道與清單」加入一次。
+                  複製呢條播放清單連結，喺你自己手機打開呢個網站入「家長模式 → 頻道與清單」加入一次。
                 </li>
                 <li>
-                  以後你平時喺自己手機碌到好睇嘅兒歌／故事片，只要撳「儲存」落呢條清單，小朋友部機打開 APP 就會自動同步出現！
+                  以後你平時喺自己手機碌到好睇嘅兒歌／故事片，只要撳「儲存」落呢條清單，小朋友部平板同 Chromecast 打開就會自動同步出現！
                 </li>
               </ol>
             </section>
@@ -1113,7 +1260,7 @@ export function ParentPanel({
               <h2 className="parent-card-title">3. 加去 Android 主畫面變成獨立全螢幕 APP</h2>
               <ol className="guide-steps">
                 <li>
-                  喺小朋友部 Android 手機／平板用 <strong>Google Chrome</strong> 打開你部署好嘅網址。
+                  喺小朋友部 Android 手機／平板用 <strong>Google Chrome</strong> 打開你嘅私人網址。
                 </li>
                 <li>
                   撳右上角 <strong>⋮ 選單 → 加到主畫面（Add to Home screen）／ 安裝應用程式</strong>。
@@ -1135,6 +1282,27 @@ export function ParentPanel({
                 </li>
                 <li>
                   咁樣小朋友點撳 Home 掣、返回掣、甚至重啟通知列都走唔出呢個安全 APP，真正做到滴水不漏！
+                </li>
+              </ol>
+            </section>
+
+            <section className="parent-card">
+              <h2 className="parent-card-title">
+                <Tv size={20} />
+                <span>5. 喺 Chromecast with Google TV 電視安裝與使用</span>
+              </h2>
+              <ol className="guide-steps">
+                <li>
+                  喺 Chromecast with Google TV 嘅 Google Play 搜尋並安裝電視瀏覽器（推薦免費嘅 <strong>TV Bro</strong> 或 <strong>BrowseHere</strong>）。
+                </li>
+                <li>
+                  打開瀏覽器輸入你嘅私人網址（例如 <span className="guide-code">https://tv88.youtubepremiumn.com</span>），並將佢加做書籤／首頁，設為全螢幕瀏覽。
+                </li>
+                <li>
+                  第一次打開時用遙控器輸入一次「<strong>8 位數家庭存取碼</strong>」，之後部電視就會記住授權。
+                </li>
+                <li>
+                  日常用遙控器：<strong>上／下／左／右方向鍵</strong> 揀頻道或影片、按 <strong>OK 掣</strong> 播片或暫停、按 <strong>返回鍵</strong> 返主頁揀下一條片！
                 </li>
               </ol>
             </section>

@@ -296,7 +296,7 @@ export function KidPlayer({
     }
   };
 
-  const handlePlay = () => {
+  const handlePlay = useCallback(() => {
     try {
       disableYouTubeCaptions(playerRef.current);
       playerRef.current?.playVideo();
@@ -305,9 +305,9 @@ export function KidPlayer({
     } catch {
       // ignore
     }
-  };
+  }, [showHudBriefly]);
 
-  const handlePause = () => {
+  const handlePause = useCallback(() => {
     try {
       playerRef.current?.pauseVideo();
       setUiMode('paused');
@@ -315,9 +315,9 @@ export function KidPlayer({
     } catch {
       // ignore
     }
-  };
+  }, []);
 
-  const handleReplay = () => {
+  const handleReplay = useCallback(() => {
     try {
       disableYouTubeCaptions(playerRef.current);
       playerRef.current?.seekTo(0, true);
@@ -328,7 +328,7 @@ export function KidPlayer({
     } catch {
       // ignore
     }
-  };
+  }, [showHudBriefly]);
 
   const handleEnableTouchLock = () => {
     setIsTouchLocked(true);
@@ -340,6 +340,84 @@ export function KidPlayer({
     onToggleFullscreen();
     showHudBriefly();
   };
+
+  // Chromecast / Google TV remote keyboard support
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' || event.key === 'Backspace') {
+        event.preventDefault();
+        if (isTouchLockedRef.current) {
+          showLockHintBriefly();
+        } else {
+          handleExitPlayer();
+        }
+        return;
+      }
+
+      if (isTouchLockedRef.current) {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          showLockHintBriefly();
+        }
+        return;
+      }
+
+      if (event.key === 'MediaPlayPause') {
+        event.preventDefault();
+        if (uiModeRef.current === 'playing') {
+          handlePause();
+        } else if (uiModeRef.current === 'paused' || uiModeRef.current === 'needsTap') {
+          handlePlay();
+        } else if (uiModeRef.current === 'ended') {
+          handleReplay();
+        }
+        return;
+      }
+
+      if (event.key === 'MediaPlay') {
+        event.preventDefault();
+        handlePlay();
+        return;
+      }
+
+      if (event.key === 'MediaPause') {
+        event.preventDefault();
+        if (uiModeRef.current === 'playing') {
+          handlePause();
+        }
+        return;
+      }
+
+      if (
+        (event.key === 'Enter' || event.key === ' ') &&
+        uiModeRef.current === 'playing' &&
+        !(document.activeElement instanceof HTMLButtonElement)
+      ) {
+        event.preventDefault();
+        handlePause();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleExitPlayer, handlePause, handlePlay, handleReplay, showLockHintBriefly]);
+
+  // Auto-focus primary action button on overlay covers for TV remote D-Pad
+  useEffect(() => {
+    const targetIdMap: Partial<Record<PlayerUiMode, string>> = {
+      needsTap: 'btn-manual-start',
+      paused: 'btn-resume-video',
+      ended: 'btn-replay-video',
+      error: 'btn-back-home-error',
+    };
+    const targetId = targetIdMap[uiMode];
+    if (!targetId) return;
+
+    const rafId = window.requestAnimationFrame(() => {
+      document.getElementById(targetId)?.focus();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [uiMode]);
 
   // 3-second hold-to-unlock logic
   const cancelUnlockHold = useCallback(() => {
@@ -403,6 +481,7 @@ export function KidPlayer({
               <button
                 id="btn-player-back"
                 type="button"
+                data-tv-focusable="true"
                 className="hud-pill-btn hud-pill-btn--back hud-interactive"
                 onClick={handleExitPlayer}
               >
@@ -414,6 +493,7 @@ export function KidPlayer({
                 <button
                   id="btn-toggle-touch-lock"
                   type="button"
+                  data-tv-focusable="true"
                   className="hud-pill-btn hud-interactive"
                   onClick={handleEnableTouchLock}
                   title="鎖住畫面，防止小朋友拍打誤觸"
@@ -426,6 +506,7 @@ export function KidPlayer({
                   <button
                     id="btn-toggle-fullscreen"
                     type="button"
+                    data-tv-focusable="true"
                     className="hud-pill-btn hud-interactive"
                     onClick={handleToggleFullscreen}
                     aria-label={isFullscreen ? '退出全螢幕' : '全螢幕播放'}
@@ -440,6 +521,7 @@ export function KidPlayer({
               <button
                 id="btn-player-pause"
                 type="button"
+                data-tv-focusable="true"
                 className="hud-big-play-btn hud-interactive"
                 onClick={handlePause}
                 aria-label="暫停影片"
@@ -506,6 +588,7 @@ export function KidPlayer({
                 <button
                   id="btn-back-home-loading"
                   type="button"
+                  data-tv-focusable="true"
                   className="cover-big-btn cover-big-btn--soft"
                   onClick={handleExitPlayer}
                 >
@@ -528,6 +611,7 @@ export function KidPlayer({
                 <button
                   id="btn-manual-start"
                   type="button"
+                  data-tv-focusable="true"
                   className="cover-big-btn cover-big-btn--play"
                   onClick={handlePlay}
                 >
@@ -537,6 +621,7 @@ export function KidPlayer({
                 <button
                   id="btn-back-home-needstap"
                   type="button"
+                  data-tv-focusable="true"
                   className="cover-big-btn cover-big-btn--soft"
                   onClick={handleExitPlayer}
                 >
@@ -559,6 +644,7 @@ export function KidPlayer({
                 <button
                   id="btn-resume-video"
                   type="button"
+                  data-tv-focusable="true"
                   className="cover-big-btn cover-big-btn--play"
                   onClick={handlePlay}
                 >
@@ -568,6 +654,7 @@ export function KidPlayer({
                 <button
                   id="btn-restart-video"
                   type="button"
+                  data-tv-focusable="true"
                   className="cover-big-btn cover-big-btn--soft"
                   onClick={handleReplay}
                 >
@@ -577,6 +664,7 @@ export function KidPlayer({
                 <button
                   id="btn-back-home-paused"
                   type="button"
+                  data-tv-focusable="true"
                   className="cover-big-btn cover-big-btn--home"
                   onClick={handleExitPlayer}
                 >
@@ -605,6 +693,7 @@ export function KidPlayer({
                 <button
                   id="btn-replay-video"
                   type="button"
+                  data-tv-focusable="true"
                   className="cover-big-btn cover-big-btn--play"
                   onClick={handleReplay}
                 >
@@ -614,6 +703,7 @@ export function KidPlayer({
                 <button
                   id="btn-back-home-ended"
                   type="button"
+                  data-tv-focusable="true"
                   className="cover-big-btn cover-big-btn--home"
                   onClick={handleExitPlayer}
                 >
@@ -635,6 +725,7 @@ export function KidPlayer({
                 <button
                   id="btn-back-home-error"
                   type="button"
+                  data-tv-focusable="true"
                   className="cover-big-btn cover-big-btn--home"
                   onClick={handleExitPlayer}
                 >

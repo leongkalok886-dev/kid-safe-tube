@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kidsafe-tube-shell-v4';
+const CACHE_NAME = 'kidsafe-tube-shell-v5';
 const APP_SHELL_URLS = [
   './',
   './index.html',
@@ -53,6 +53,10 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  if (url.pathname.startsWith('/api/')) {
     return;
   }
 

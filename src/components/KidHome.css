@@ -265,6 +265,24 @@
   }
 }
 
+@media (min-width: 1280px) {
+  .kid-home {
+    max-width: 1480px;
+    padding-inline: 36px;
+  }
+  .kid-video-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 26px;
+  }
+  .source-chip {
+    width: 96px;
+  }
+  .source-avatar-ring {
+    width: 84px;
+    height: 84px;
+  }
+}
+
 .video-card {
   display: flex;
   flex-direction: column;

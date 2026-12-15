@@ -469,3 +469,72 @@ describe('fetchVideosForSource popular channel mode', () => {
     expect(result.find((v) => v.videoId === 'vidHigh')?.viewCount).toBe(95000000);
   });
 });
+
+describe('cloud auth & KV rate limiting', () => {
+  it('verifies timingSafeEqual for equal and unequal strings', async () => {
+    const { timingSafeEqual } = await import('../../../functions/_lib/auth');
+
+    expect(await timingSafeEqual('12345678', '12345678')).toBe(true);
+    expect(await timingSafeEqual('12345678', '12345679')).toBe(false);
+    expect(await timingSafeEqual('1234', '12345678')).toBe(false);
+  });
+
+  it('signs and verifies HMAC tokens and rejects tampered, expired, or wrong-role tokens', async () => {
+    const { signToken, verifyToken } = await import('../../../functions/_lib/auth');
+    const secret = 'test-session-secret-0123456789abcdef0123456789abcdef';
+
+    const familyToken = await signToken('family', 3600, secret);
+    const adminToken = await signToken('admin', 3600, secret);
+
+    expect(await verifyToken(familyToken, 'family', secret)).toBe(true);
+    expect(await verifyToken(familyToken, 'admin', secret)).toBe(false);
+    expect(await verifyToken(adminToken, 'admin', secret)).toBe(true);
+    expect(await verifyToken(adminToken, 'family', secret)).toBe(false);
+    expect(await verifyToken(familyToken, 'family', 'wrong-secret')).toBe(false);
+
+    const [payloadPart, sigPart] = familyToken.split('.');
+    const flippedChar = sigPart[0] === 'A' ? 'B' : 'A';
+    const tamperedSig = `${flippedChar}${sigPart.slice(1)}`;
+    expect(await verifyToken(`${payloadPart}.${tamperedSig}`, 'family', secret)).toBe(false);
+
+    const expiredToken = await signToken('family', -10, secret);
+    expect(await verifyToken(expiredToken, 'family', secret)).toBe(false);
+  });
+
+  it('tracks failures per IP/scope, blocks at max failures, and resets on clearFailures', async () => {
+    const { checkRateLimit, recordFailure, clearFailures } = await import(
+      '../../../functions/_lib/auth'
+    );
+
+    const store = new Map<string, string>();
+    const mockKv = {
+      async get(key: string) {
+        return store.get(key) ?? null;
+      },
+      async put(key: string, value: string) {
+        store.set(key, value);
+      },
+      async delete(key: string) {
+        store.delete(key);
+      },
+    } as unknown as Parameters<typeof checkRateLimit>[0];
+
+    const ip = '203.0.113.42';
+    expect(await checkRateLimit(mockKv, 'family', ip)).toBe(true);
+
+    for (let i = 1; i <= 5; i += 1) {
+      expect(await recordFailure(mockKv, 'family', ip)).toBe(i);
+      expect(await checkRateLimit(mockKv, 'family', ip)).toBe(true);
+    }
+
+    // 6th failure crosses RATE_LIMIT_MAX_FAILURES (6) and locks subsequent checks
+    expect(await recordFailure(mockKv, 'family', ip)).toBe(6);
+    expect(await checkRateLimit(mockKv, 'family', ip)).toBe(false);
+    // Admin scope for the same IP remains isolated
+    expect(await checkRateLimit(mockKv, 'admin', ip)).toBe(true);
+
+    await clearFailures(mockKv, 'family', ip);
+    expect(await checkRateLimit(mockKv, 'family', ip)).toBe(true);
+  });
+});
+

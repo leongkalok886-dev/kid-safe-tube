@@ -73,6 +73,7 @@ export function KidHome({
             <button
               id="btn-reshuffle-all"
               type="button"
+              data-tv-focusable="true"
               className="home-reshuffle-btn"
               onClick={onReshuffle}
               aria-label="隨機換過啲影片次序"
@@ -86,6 +87,7 @@ export function KidHome({
             <button
               id="btn-home-fullscreen"
               type="button"
+              data-tv-focusable="true"
               className={`home-fullscreen-btn ${isFullscreen ? 'is-active' : ''}`}
               onClick={onToggleFullscreen}
               aria-label={isFullscreen ? '退出全螢幕' : '全螢幕模式'}
@@ -100,6 +102,7 @@ export function KidHome({
           <button
             id="btn-open-parent-gate"
             type="button"
+            data-tv-focusable="true"
             className="parent-gate-btn"
             onClick={onOpenParentGate}
             aria-label="家長模式設定"
@@ -115,6 +118,7 @@ export function KidHome({
           <button
             id="source-tab-all"
             type="button"
+            data-tv-focusable="true"
             className={`source-chip ${selectedSourceId === 'all' ? 'is-active' : ''}`}
             onClick={() => onSelectSource('all')}
             aria-pressed={selectedSourceId === 'all'}
@@ -132,6 +136,7 @@ export function KidHome({
                 key={src.id}
                 id={`source-tab-${src.id}`}
                 type="button"
+                data-tv-focusable="true"
                 className={`source-chip ${active ? 'is-active' : ''}`}
                 style={{ '--source-accent': src.accentColor } as React.CSSProperties}
                 onClick={() => onSelectSource(src.id)}
@@ -173,6 +178,7 @@ export function KidHome({
             <button
               id="btn-empty-open-parent"
               type="button"
+              data-tv-focusable="true"
               className="btn-tactile btn-sky"
               onClick={onOpenParentGate}
             >
@@ -187,6 +193,7 @@ export function KidHome({
                 key={`${video.sourceId}-${video.videoId}`}
                 id={`video-card-${video.videoId}`}
                 type="button"
+                data-tv-focusable="true"
                 className="video-card"
                 onClick={() => onSelectVideo(video)}
                 aria-label={`播放影片：${video.title}`}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">#53A7A4</item>
+        <item name="android:colorPrimaryDark">#2C7A7E</item>
+    </style>
+</resources>

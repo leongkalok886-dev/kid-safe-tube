@@ -29,3 +29,10 @@ dist-ssr
 .dev.vars.*
 .env*
 
+# Android TV APK build outputs & signing keystores
+android-tv/build/
+*.apk
+*.jks
+*.keystore
+
+
